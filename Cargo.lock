@@ -4586,7 +4586,7 @@ dependencies = [
 
 [[package]]
 name = "tinglu"
-version = "2.6.2"
+version = "2.6.3"
 dependencies = [
  "async-channel 2.5.0",
  "bzip2",
@@ -4599,6 +4599,7 @@ dependencies = [
  "sha2 0.10.9",
  "tar",
  "tempfile",
+ "windows-registry 0.5.3",
  "windows-sys 0.61.2",
 ]
 

@@ -49,6 +49,7 @@ enum Action {
     ResetShortcut,
     SaveShortcut,
     CancelShortcut,
+    ToggleStartup,
 }
 struct Dictation {
     palette: Palette,
@@ -64,6 +65,7 @@ struct Dictation {
     language_choice: Option<usize>,
     language_button_focus: FocusHandle,
     settings_error: String,
+    startup_enabled: bool,
     session: Session,
     draft: Option<Shortcut>,
     editor_focus: FocusHandle,
@@ -125,7 +127,13 @@ impl Dictation {
         })
         .detach();
         cx.observe_window_activation(window, |view, window, cx| {
-            if !window.is_window_active() && view.language_choice.take().is_some() {
+            if window.is_window_active() {
+                let enabled = native::startup_enabled();
+                if view.startup_enabled != enabled {
+                    view.startup_enabled = enabled;
+                    cx.notify();
+                }
+            } else if view.language_choice.take().is_some() {
                 cx.notify();
             }
         })
@@ -149,6 +157,7 @@ impl Dictation {
             language_choice: None,
             language_button_focus: cx.focus_handle(),
             settings_error,
+            startup_enabled: native::startup_enabled(),
             session: Session::Idle,
             draft: None,
             editor_focus,
@@ -493,6 +502,12 @@ impl Dictation {
                 }
             }
             Action::Cancel => return self.event(Event::Cancel, cx),
+            Action::ToggleStartup => {
+                if let Err(error) = native::set_startup(!native::startup_enabled()) {
+                    self.settings_error = format!("无法更新开机自启动：{error}");
+                }
+                self.startup_enabled = native::startup_enabled();
+            }
             Action::Copy => {
                 if let Some(text) = self.pending_copy.take() {
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
@@ -541,6 +556,26 @@ impl Dictation {
                     Self::settings_row()
                         .child("识别语言")
                         .child(self.language_dropdown(cx)),
+                ),
+            )
+            .child(
+                self.settings_section().child(
+                    Self::settings_row().child("开机自启动").child(
+                        self.button(
+                            if self.startup_enabled {
+                                "已开启"
+                            } else {
+                                "已关闭"
+                            },
+                            Action::ToggleStartup,
+                            self.startup_enabled,
+                            true,
+                            cx,
+                        )
+                        .id("launch-at-login")
+                        .w(SETTINGS_ACTION_WIDTH)
+                        .text_center(),
+                    ),
                 ),
             )
             .when(!self.idle() || self.pending_copy.is_some(), |d| {
@@ -997,21 +1032,27 @@ fn main() {
     }
 }
 fn run() -> Result<(), String> {
+    let autostart = std::env::args_os()
+        .skip(1)
+        .any(|arg| arg == native::STARTUP_ARG);
     let root = std::env::current_exe()
         .map_err(|e| e.to_string())?
         .parent()
         .ok_or("程序目录无效")?
         .to_owned();
-    let Some(_instance) = Instance::acquire().map_err(|e| e.to_string())? else {
+    let Some(_instance) = Instance::acquire(!autostart).map_err(|e| e.to_string())? else {
         return Ok(());
     };
     native::set_taskbar_identity()?;
     Application::new().run(move |cx| {
-        let bounds = Bounds::centered(None, size(px(440.), px(304.)), cx);
+        let settings_size = size(px(440.), px(336.));
+        let bounds = Bounds::centered(None, settings_size, cx);
         let window = cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(384.), px(256.))),
+                show: !autostart,
+                focus: !autostart,
                 titlebar: Some(TitlebarOptions {
                     title: Some("Voice".into()),
                     ..Default::default()
@@ -1019,6 +1060,10 @@ fn run() -> Result<(), String> {
                 ..Default::default()
             },
             move |win, cx| {
+                if autostart {
+                    // GPUI defers its initial placement for hidden Windows windows.
+                    win.resize(settings_size);
+                }
                 let RawWindowHandle::Win32(handle) = HasWindowHandle::window_handle(win)
                     .expect("Windows HWND")
                     .as_raw()

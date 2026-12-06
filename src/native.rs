@@ -55,6 +55,45 @@ pub fn short_path(p: &Path) -> PathBuf {
 pub fn settings_file() -> PathBuf {
     PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Tinglu/settings.ini")
 }
+const STARTUP_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+const STARTUP_VALUE: &str = "Tinglu.Desktop";
+pub const STARTUP_ARG: &str = "--autostart";
+
+fn startup_command() -> io::Result<String> {
+    Ok(format!(
+        "\"{}\" {STARTUP_ARG}",
+        std::env::current_exe()?.display()
+    ))
+}
+
+pub fn startup_enabled() -> bool {
+    windows_registry::CURRENT_USER
+        .open(STARTUP_KEY)
+        .and_then(|key| key.get_string(STARTUP_VALUE))
+        .ok()
+        .zip(startup_command().ok())
+        .is_some_and(|(registered, expected)| registered.eq_ignore_ascii_case(&expected))
+}
+
+pub fn set_startup(enabled: bool) -> io::Result<()> {
+    if enabled {
+        let command = startup_command()?;
+        let key = windows_registry::CURRENT_USER
+            .create(STARTUP_KEY)
+            .map_err(io::Error::other)?;
+        key.set_string(STARTUP_VALUE, command)
+            .map_err(io::Error::other)
+    } else if startup_enabled() {
+        let key = windows_registry::CURRENT_USER
+            .options()
+            .write()
+            .open(STARTUP_KEY)
+            .map_err(io::Error::other)?;
+        key.remove_value(STARTUP_VALUE).map_err(io::Error::other)
+    } else {
+        Ok(())
+    }
+}
 pub fn setting(key: &str) -> OsString {
     let mut buf = vec![0; 32768];
     let n = unsafe {
@@ -225,7 +264,7 @@ pub enum Event {
 }
 pub struct Instance(HANDLE);
 impl Instance {
-    pub fn acquire() -> io::Result<Option<Self>> {
+    pub fn acquire(reopen_existing: bool) -> io::Result<Option<Self>> {
         unsafe {
             let prop = window_property();
             let h = CreateMutexW(null(), 0, prop.as_ptr());
@@ -234,7 +273,9 @@ impl Instance {
             }
             if GetLastError() == ERROR_ALREADY_EXISTS {
                 CloseHandle(h);
-                EnumWindows(Some(reopen), prop.as_ptr() as LPARAM);
+                if reopen_existing {
+                    EnumWindows(Some(reopen), prop.as_ptr() as LPARAM);
+                }
                 return Ok(None);
             }
             Ok(Some(Self(h)))

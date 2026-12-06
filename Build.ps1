@@ -95,5 +95,5 @@ try {
     $null = New-Item -ItemType Directory -Force dist
     & $makensis /V2 installer/Tinglu.nsi
     if ($LASTEXITCODE) { throw 'NSIS build failed.' }
-    Get-Item dist/Voice-Setup-2.6.2-x64.exe | Select-Object FullName, Length
+    Get-Item dist/Voice-Setup-2.6.3-x64.exe | Select-Object FullName, Length
 } finally { Pop-Location }

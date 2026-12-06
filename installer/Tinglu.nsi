@@ -4,14 +4,22 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 !include MUI2.nsh
 !include LogicLib.nsh
+!include nsDialogs.nsh
 !include x64.nsh
 !include WinVer.nsh
 !include FileFunc.nsh
 !include Win\COM.nsh
 !include Win\Propkey.nsh
 
-!define VERSION "2.6.2"
+!define VERSION "2.6.3"
 !define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\Tinglu"
+!define STARTUP_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
+!define STARTUP_VALUE "Tinglu.Desktop"
+!define STARTUP_COMMAND '$\"$INSTDIR\app\Voice.exe$\" --autostart'
+
+Var startupChoice
+Var startupCheckbox
+
 Name "Voice"
 OutFile "..\dist\Voice-Setup-${VERSION}-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\Tinglu"
@@ -30,6 +38,7 @@ ShowUninstDetails nevershow
 !define MUI_WELCOMEPAGE_TITLE "安装 Voice"
 !define MUI_WELCOMEPAGE_TEXT "本地语音输入工具，适用于 Windows 10 及以上的 64 位系统。$\r$\n$\r$\n语音模型可在设置中按需下载，下载后在本地识别。安装无需管理员权限。安装完成后可在开始菜单搜索“Voice”。"
 !insertmacro MUI_PAGE_WELCOME
+Page custom StartupOptions SaveStartupChoice
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\app\Voice.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "打开 Voice"
@@ -43,6 +52,17 @@ ShowUninstDetails nevershow
     MessageBox MB_OK|MB_ICONSTOP "${message}" /SD IDOK
     SetErrorLevel 1
     Abort
+!macroend
+
+!macro RemoveStartup
+    ReadRegStr $0 HKCU "${STARTUP_KEY}" "${STARTUP_VALUE}"
+    ${If} $0 == '${STARTUP_COMMAND}'
+        ClearErrors
+        DeleteRegValue HKCU "${STARTUP_KEY}" "${STARTUP_VALUE}"
+        ${If} ${Errors}
+            !insertmacro Fail "无法关闭 Voice 开机自启动。"
+        ${EndIf}
+    ${EndIf}
 !macroend
 
 ; Delete only shipped files. User settings, external models and unknown files are not ours.
@@ -129,6 +149,32 @@ Function SetShortcutIdentity
     ${If} $1 < 0
         !insertmacro Fail "无法保存任务栏应用标识。"
     ${EndIf}
+FunctionEnd
+
+Function StartupOptions
+    !insertmacro MUI_HEADER_TEXT "启动选项" "选择 Voice 是否随 Windows 启动"
+    nsDialogs::Create 1018
+    Pop $0
+    ${If} $0 == error
+        Abort
+    ${EndIf}
+    ${NSD_CreateCheckbox} 0 0 100% 14u "开机自启动"
+    Pop $startupCheckbox
+    ${If} $startupChoice == ""
+        ReadRegStr $1 HKCU "${STARTUP_KEY}" "${STARTUP_VALUE}"
+        ${If} $1 == '${STARTUP_COMMAND}'
+            ${NSD_Check} $startupCheckbox
+        ${EndIf}
+    ${Else}
+        ${NSD_SetState} $startupCheckbox $startupChoice
+    ${EndIf}
+    ${NSD_CreateLabel} 12u 20u 100% 22u "登录 Windows 后，Voice 会在托盘中运行。"
+    Pop $0
+    nsDialogs::Show
+FunctionEnd
+
+Function SaveStartupChoice
+    ${NSD_GetState} $startupCheckbox $startupChoice
 FunctionEnd
 
 Function .onInit
@@ -249,6 +295,16 @@ Section "Voice"
     ${If} ${Errors}
         !insertmacro Fail "程序文件已写入，但系统安装信息未写入完整。请重试安装。"
     ${EndIf}
+    ; If the installer page was skipped, preserve the existing setting.
+    ${If} $startupChoice == ${BST_CHECKED}
+        ClearErrors
+        WriteRegStr HKCU "${STARTUP_KEY}" "${STARTUP_VALUE}" '${STARTUP_COMMAND}'
+        ${If} ${Errors}
+            !insertmacro Fail "无法开启 Voice 开机自启动。"
+        ${EndIf}
+    ${ElseIf} $startupChoice == ${BST_UNCHECKED}
+        !insertmacro RemoveStartup
+    ${EndIf}
     Delete "$SMPROGRAMS\听录.lnk"
     System::Call 'shell32::SHChangeNotify(i 0x2000, i 5, w "$SMPROGRAMS\Voice.lnk", p 0)'
     !insertmacro RemovePayload "$INSTDIR\previous"
@@ -263,6 +319,7 @@ Section "Uninstall"
     !insertmacro CheckUnused "$INSTDIR\app\engine\whisper-cli.exe"
     !insertmacro CheckUnused "$INSTDIR\app\sherpa\sherpa-onnx.exe"
     !insertmacro CheckUnused "$INSTDIR\app\sherpa\sherpa-onnx-offline.exe"
+    !insertmacro RemoveStartup
     SetOutPath "$TEMP"
     !insertmacro RemovePayload "$INSTDIR\app"
     !insertmacro RemovePayload "$INSTDIR\previous"

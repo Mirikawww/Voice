@@ -9,6 +9,8 @@ Voice 是一款 Windows 本地语音输入工具。按快捷键开始听写，�
 
 从 [GitHub Releases](https://github.com/Mirikawww/Voice/releases/latest) 下载 Windows 10/11 x64 安装包。打开 Voice，在设置里下载并启用模型。默认按 `Ctrl+F9` 开始或结束听写。
 
+安装时可勾选「开机自启动」，也可在 Voice 设置中开关。开启后，Voice 会在登录 Windows 时直接进入托盘。
+
 ## 构建
 
 安装 Rust MSVC 工具链、Visual Studio 2022 C++ Build Tools、含 `fxc.exe` 的 Windows SDK 和 NSIS 3，运行 `powershell -ExecutionPolicy Bypass -File .\Build.ps1`。构建脚本会下载并校验所需语音运行时，安装包输出到 `dist/`。
