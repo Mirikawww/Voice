@@ -1,0 +1,26 @@
+#pragma code_page(65001)
+#include <winver.h>
+// GPUI loads group 1 when registering the Win32 window class.
+1 ICON "Tinglu/tinglu.ico"
+
+1 VERSIONINFO
+FILEVERSION 2,6,2,0
+PRODUCTVERSION 2,6,2,0
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404B0"
+        BEGIN
+            VALUE "FileDescription", "Voice\0"
+            VALUE "ProductName", "Voice\0"
+            VALUE "FileVersion", "2.6.2\0"
+            VALUE "ProductVersion", "2.6.2\0"
+            VALUE "OriginalFilename", "Voice.exe\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0804, 1200
+    END
+END

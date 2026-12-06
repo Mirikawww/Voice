@@ -1,0 +1,8 @@
+/target/
+/dist/
+/work/
+/verification.txt
+/Tinglu/*.exe
+/Tinglu/engine/
+/Tinglu/models/
+/Tinglu/sherpa/
